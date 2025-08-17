@@ -47,6 +47,7 @@ from rich.console import Console
 from rich.markdown import Markdown
 from rich.panel import Panel
 from rich.prompt import Prompt
+from rich.table import Table
 from rich.text import Text
 
 app = typer.Typer(add_completion=False)
@@ -193,12 +194,20 @@ class GPT4AllBackend(Backend):
     Uses the gpt4all package. Provide a local .gguf model path or model name.
     Streaming via a token callback.
     """
-    def __init__(self, model: str):
+    def __init__(self, model: str, ctx: Optional[int] = None):
         try:
             from gpt4all import GPT4All  # noqa: F401
         except ImportError as e:
             raise RuntimeError("gpt4all not installed. `python -m pip install gpt4all`") from e
-        self.model_path = model  # may be name or path
+        
+        # Convert relative paths to absolute paths for GPT4All
+        # GPT4All expects absolute paths for local files, otherwise it treats them as model names
+        if model.endswith('.gguf') and not os.path.isabs(model):
+            self.model_path = os.path.abspath(model)
+        else:
+            self.model_path = model  # may be name or absolute path
+        
+        self.ctx = ctx or 4096
 
     def stream(self, messages: List[Message], **kwargs) -> Iterable[str]:
         from gpt4all import GPT4All
@@ -316,15 +325,244 @@ def print_welcome(model: str, backend: str, history_path: Path) -> None:
     console.print(Panel(body, title=title))
 
 
-def stream_and_render(bk: Backend, history: ChatHistory, gen_kwargs: Dict) -> str:
+def show_model_selection_menu() -> tuple[str, str]:
+    """Interactive model selection menu"""
+    from rich.prompt import Confirm
+    import os
+    
+    console.print("\n[bold cyan]🚀 Local LLM CLI - Model Selection[/bold cyan]")
+    
+    # Scan for available models
+    models_dir = Path("./models")
+    available_models = []
+    
+    if models_dir.exists():
+        for model_file in models_dir.glob("*.gguf"):
+            size_gb = model_file.stat().st_size / (1024**3)
+            available_models.append({
+                "name": model_file.name,
+                "path": str(model_file),
+                "size": f"{size_gb:.1f}GB"
+            })
+    
+    # Create models table
+    if available_models:
+        table = Table(title="Available Local Models", show_header=True, header_style="bold magenta")
+        table.add_column("#", style="dim", width=3)
+        table.add_column("Model", style="cyan")
+        table.add_column("Size", style="green", justify="right")
+        table.add_column("Type", style="yellow")
+        
+        for i, model in enumerate(available_models, 1):
+            model_type = "7B Instruct" if "7b" in model["name"].lower() else "Other"
+            if "mistral" in model["name"].lower():
+                model_type = "Mistral " + model_type
+            elif "llama" in model["name"].lower():
+                model_type = "Llama " + model_type
+            elif "zephyr" in model["name"].lower():
+                model_type = "Zephyr " + model_type
+            elif "code" in model["name"].lower():
+                model_type = "Code " + model_type
+                
+            table.add_row(str(i), model["name"], model["size"], model_type)
+        
+        console.print(table)
+        
+        # Model selection
+        while True:
+            try:
+                choice = Prompt.ask(
+                    f"\n[bold]Select a model[/bold] [dim](1-{len(available_models)})[/dim]",
+                    default="1"
+                )
+                model_idx = int(choice) - 1
+                if 0 <= model_idx < len(available_models):
+                    selected_model = available_models[model_idx]["path"]
+                    break
+                else:
+                    console.print(f"[red]Please enter a number between 1 and {len(available_models)}[/red]")
+            except ValueError:
+                console.print("[red]Please enter a valid number[/red]")
+    else:
+        console.print("[yellow]No GGUF models found in ./models/ directory[/yellow]")
+        console.print("You can download models using the commands in model_guide.md")
+        selected_model = Prompt.ask("Enter model path manually", default="./models/mistral-7b-instruct-v0.2.Q4_K_M.gguf")
+    
+    # Backend selection
+    console.print(f"\n[bold]Selected model:[/bold] {Path(selected_model).name}")
+    
+    backend_table = Table(title="Available Backends", show_header=True, header_style="bold magenta")
+    backend_table.add_column("#", style="dim", width=3)
+    backend_table.add_column("Backend", style="cyan")
+    backend_table.add_column("Best For", style="green")
+    backend_table.add_column("Notes", style="yellow")
+    
+    backends = [
+        ("llamacpp", "GGUF models, Apple Silicon", "Metal acceleration, best performance"),
+        ("gpt4all", "GGUF models, cross-platform", "Good compatibility, easy setup"),
+        ("ollama", "Ollama models", "Requires Ollama server running")
+    ]
+    
+    for i, (name, best_for, notes) in enumerate(backends, 1):
+        backend_table.add_row(str(i), name, best_for, notes)
+    
+    console.print(backend_table)
+    
+    while True:
+        try:
+            backend_choice = Prompt.ask(
+                f"\n[bold]Select backend[/bold] [dim](1-{len(backends)})[/dim]",
+                default="1"
+            )
+            backend_idx = int(backend_choice) - 1
+            if 0 <= backend_idx < len(backends):
+                selected_backend = backends[backend_idx][0]
+                break
+            else:
+                console.print(f"[red]Please enter a number between 1 and {len(backends)}[/red]")
+        except ValueError:
+            console.print("[red]Please enter a valid number[/red]")
+    
+    return selected_model, selected_backend
+
+
+def show_generation_options_menu() -> dict:
+    """Interactive generation options menu"""
+    from rich.prompt import Prompt, Confirm
+    
+    console.print(f"\n[bold cyan]⚙️  Generation Settings[/bold cyan]")
+    
+    # Preset selection
+    presets_table = Table(title="Generation Presets", show_header=True, header_style="bold magenta")
+    presets_table.add_column("#", style="dim", width=3)
+    presets_table.add_column("Preset", style="cyan")
+    presets_table.add_column("Temperature", style="green", justify="center")
+    presets_table.add_column("Best For", style="yellow")
+    
+    presets = [
+        ("balanced", "0.7", "General conversation, balanced responses"),
+        ("creative", "1.2", "Creative writing, varied responses"),
+        ("focused", "0.3", "Precise answers, factual responses"),
+        ("coding", "0.1", "Programming tasks, code generation"),
+        ("custom", "?", "Set your own parameters")
+    ]
+    
+    for i, (name, temp, description) in enumerate(presets, 1):
+        presets_table.add_row(str(i), name.title(), temp, description)
+    
+    console.print(presets_table)
+    
+    while True:
+        try:
+            preset_choice = Prompt.ask(
+                f"\n[bold]Select generation preset[/bold] [dim](1-{len(presets)})[/dim]",
+                default="1"
+            )
+            preset_idx = int(preset_choice) - 1
+            if 0 <= preset_idx < len(presets):
+                selected_preset = presets[preset_idx][0]
+                break
+            else:
+                console.print(f"[red]Please enter a number between 1 and {len(presets)}[/red]")
+        except ValueError:
+            console.print("[red]Please enter a valid number[/red]")
+    
+    # Get preset values or custom values
+    if selected_preset == "custom":
+        console.print("\n[bold]Custom Settings:[/bold]")
+        temperature = float(Prompt.ask("Temperature (0.0-2.0)", default="0.7"))
+        top_p = float(Prompt.ask("Top-p (0.0-1.0)", default="0.95"))
+        max_tokens = int(Prompt.ask("Max tokens", default="512"))
+        ctx = int(Prompt.ask("Context window", default="4096"))
+    else:
+        preset_config = config.get_generation_preset(selected_preset)
+        temperature = preset_config.get("temperature", 0.7)
+        top_p = preset_config.get("top_p", 0.95)
+        max_tokens = preset_config.get("max_tokens", 512)
+        ctx = 4096
+    
+    # System prompt
+    use_custom_system = Confirm.ask("\nUse custom system prompt?", default=False)
+    if use_custom_system:
+        system_prompt = Prompt.ask("System prompt", default="You are a helpful assistant.")
+    else:
+        system_prompt = None
+    
+    return {
+        "preset": selected_preset,
+        "temperature": temperature,
+        "top_p": top_p,
+        "max_tokens": max_tokens,
+        "ctx": ctx,
+        "system_prompt": system_prompt
+    }
+
+
+def manage_context_window(messages: List[Message], backend_name: str, max_tokens: int = 2048) -> List[Message]:
+    """
+    Manage context window by truncating old messages if needed.
+    Keeps system prompt and recent conversation within token limit.
+    """
+    if not messages:
+        return messages
+    
+    # For GPT4All, use a conservative token limit
+    if backend_name.lower() == "gpt4all":
+        max_tokens = 1500  # Conservative limit to leave room for response
+    
+    # Simple token estimation (rough approximation: 1 token ≈ 4 characters)
+    def estimate_tokens(text: str) -> int:
+        return len(text) // 4
+    
+    # Always keep system prompt if it exists
+    system_msg = next((m for m in messages if m["role"] == "system"), None)
+    other_messages = [m for m in messages if m["role"] != "system"]
+    
+    # Calculate tokens
+    system_tokens = estimate_tokens(system_msg["content"]) if system_msg else 0
+    available_tokens = max_tokens - system_tokens - 100  # Reserve 100 tokens for response
+    
+    if available_tokens <= 0:
+        # System prompt too long, just return it
+        return [system_msg] if system_msg else []
+    
+    # Keep recent messages within token limit
+    kept_messages = []
+    current_tokens = 0
+    
+    # Work backwards from most recent messages
+    for msg in reversed(other_messages):
+        msg_tokens = estimate_tokens(msg["content"])
+        if current_tokens + msg_tokens <= available_tokens:
+            kept_messages.insert(0, msg)
+            current_tokens += msg_tokens
+        else:
+            break
+    
+    # Combine system prompt with kept messages
+    result = []
+    if system_msg:
+        result.append(system_msg)
+    result.extend(kept_messages)
+    
+    return result
+
+
+def stream_and_render(bk: Backend, history: ChatHistory, gen_kwargs: Dict, backend_name: str = "") -> str:
     """Send history to backend, stream assistant reply, return final text."""
-    # The backend expects the full chat context
+    # Manage context window for backends with limited context
+    messages_to_send = history.messages
+    if backend_name.lower() == "gpt4all":
+        messages_to_send = manage_context_window(history.messages, backend_name)
+        if len(messages_to_send) < len(history.messages):
+            console.print("[yellow]Note: Truncated chat history to fit context window[/yellow]")
+    
     chunks: List[str] = []
     
     # Show thinking status briefly, then clear it for clean output
     with console.status("[bold green]Thinking...") as status:
         # Start the stream
-        stream_iter = bk.stream(history.messages, **gen_kwargs)
+        stream_iter = bk.stream(messages_to_send, **gen_kwargs)
         first_token = True
         
         for token in stream_iter:
@@ -396,6 +634,7 @@ def ask(
         bk,
         hist,
         gen_kwargs={"temperature": temperature, "top_p": top_p, "max_tokens": max_tokens, "ctx": ctx},
+        backend_name=backend,
     )
     hist.add("assistant", reply)
     hist.save()
@@ -412,7 +651,28 @@ def chat(
     max_tokens: Optional[int] = typer.Option(None, "--max-tokens", "-T"),
     ctx: Optional[int] = typer.Option(None, "--ctx", help="Context window (llama.cpp, Ollama option passthrough)."),
     preset: Optional[str] = typer.Option(None, "--preset", help="Use generation preset (creative, balanced, focused, coding)."),
+    interactive: bool = typer.Option(True, "--interactive/--no-interactive", help="Show interactive setup menus when model/backend not specified."),
 ):
+    # Show interactive menus if no model/backend specified and interactive mode is enabled
+    if interactive and (model is None or backend is None):
+        # Show model selection menu
+        if model is None or backend is None:
+            selected_model, selected_backend = show_model_selection_menu()
+            model = model or selected_model
+            backend = backend or selected_backend
+        
+        # Show generation options menu if no preset/params specified
+        if (preset is None and temperature is None and top_p is None and 
+            max_tokens is None and system is None):
+            gen_options = show_generation_options_menu()
+            preset = gen_options["preset"]
+            temperature = gen_options["temperature"]
+            top_p = gen_options["top_p"]
+            max_tokens = gen_options["max_tokens"]
+            ctx = gen_options["ctx"]
+            if gen_options["system_prompt"]:
+                system = gen_options["system_prompt"]
+    
     # Apply configuration defaults
     backend = backend or config.get("default.backend", "ollama")
     backend_config = config.get_backend_config(backend)
@@ -511,6 +771,7 @@ def chat(
             bk,
             hist,
             gen_kwargs={"temperature": temperature, "top_p": top_p, "max_tokens": max_tokens, "ctx": ctx},
+            backend_name=backend,
         )
         hist.add("assistant", reply)
         hist.save()

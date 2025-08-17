@@ -1,179 +1,139 @@
 # Local LLM CLI
 
-A lightweight, feature-rich command-line interface for chatting with local Large Language Models using multiple backends. Supports interactive chat sessions, one-shot queries, and persistent conversation history.
+A lightweight, feature-rich command-line interface for chatting with local Large Language Models (LLMs) using multiple backends. Run powerful AI models entirely on your machine with no internet connection required.
 
-## Features
+## 🚀 Features
 
-- **Multiple Backend Support**: Ollama, GPT4All, and llama.cpp
-- **Interactive REPL**: Real-time streaming chat interface
-- **One-shot Mode**: Quick queries without entering interactive mode
-- **Persistent History**: JSON-based conversation storage
-- **Rich Console Output**: Beautiful formatting with progress indicators
-- **Automatic Setup**: One-command installation and model downloading
-- **Cross-platform**: macOS and Linux support
+- **Multiple Backends**: Support for Ollama, GPT4All, and llama.cpp
+- **Interactive Chat**: Full-featured REPL with streaming responses
+- **One-shot Queries**: Quick question-and-answer mode
+- **Rich UI**: Beautiful terminal interface with syntax highlighting
+- **Session Management**: Persistent chat history with JSON storage
+- **Flexible Configuration**: Extensive customization via config files
+- **Generation Presets**: Pre-configured settings for different use cases
+- **Context Management**: Smart context window handling for long conversations
+- **Model Selection Menu**: Interactive model and backend selection
 
-## Quick Start
+## 📋 Requirements
 
+- Python 3.8+
+- 8GB+ RAM recommended (4GB minimum)
+- macOS, Linux, or Windows
+
+## 🛠️ Installation
+
+### 1. Clone the Repository
 ```bash
-# Run the setup script (installs dependencies, downloads models, starts CLI)
-./start.sh
-
-# Or manually activate environment and run
-source .venv/bin/activate
-python local_llm_cli.py chat -m llama3.1
+git clone https://github.com/satishjaiswal/local_llm.git
+cd local_llm
 ```
 
-## Installation
-
-### Automatic Setup (Recommended)
-
-The `start.sh` script handles everything automatically:
-
+### 2. Install Dependencies
 ```bash
-./start.sh
-```
-
-This will:
-1. Create a Python virtual environment
-2. Install all dependencies from `requirements.txt`
-3. Install Ollama (macOS via Homebrew)
-4. Download the default model (llama3.1 for Ollama)
-5. Launch the interactive CLI
-
-### Manual Setup
-
-```bash
-# Create virtual environment
-python -m venv .venv
-source .venv/bin/activate
-
-# Install dependencies
 pip install -r requirements.txt
+```
 
-# Install Ollama (macOS)
-brew install ollama
+### 3. Create Models Directory
+```bash
+mkdir -p models
+```
 
-# Pull a model
+### 4. Download a Model
+Choose one of the following options:
+
+#### Option A: Quick Start with Mistral-7B (Recommended)
+```bash
+# Download Q4_K_M quantization (4.4GB, good quality/speed balance)
+curl -L --progress-bar -o ./models/mistral-7b-instruct-v0.2.Q4_K_M.gguf \
+  "https://huggingface.co/TheBloke/Mistral-7B-Instruct-v0.2-GGUF/resolve/main/mistral-7b-instruct-v0.2.Q4_K_M.gguf"
+```
+
+#### Option B: Use Ollama (Requires Ollama Installation)
+```bash
+# Install Ollama first: https://ollama.ai
 ollama pull llama3.1
 ```
 
-## Usage Examples
+#### Option C: Browse More Models
+See [model_guide.md](model_guide.md) for detailed model recommendations and download commands.
 
-### Interactive Chat (Default: Ollama)
+## 🎯 Quick Start
+
+### Interactive Chat
 ```bash
+# Start interactive chat with model selection menu
+python local_llm_cli.py chat
+
+# Or specify model directly
+python local_llm_cli.py chat --backend llamacpp --model ./models/mistral-7b-instruct-v0.2.Q4_K_M.gguf
+```
+
+### One-shot Questions
+```bash
+# Ask a single question
+python local_llm_cli.py ask "Explain quantum computing in simple terms" --model ./models/mistral-7b-instruct-v0.2.Q4_K_M.gguf
+```
+
+## 📖 Usage Examples
+
+### Basic Commands
+
+```bash
+# Interactive chat with Ollama (default)
 python local_llm_cli.py chat -m llama3.1
+
+# One-shot with GPT4All
+python local_llm_cli.py ask "Write a Python function to sort a list" \
+  --backend gpt4all --model ./models/mistral-7b-instruct-v0.2.Q4_K_M.gguf
+
+# Chat with llama.cpp backend
+python local_llm_cli.py chat \
+  --backend llamacpp \
+  --model ./models/mistral-7b-instruct-v0.2.Q4_K_M.gguf \
+  --preset creative
 ```
 
-### One-shot Query
+### Advanced Options
+
 ```bash
-python local_llm_cli.py ask "Explain quantum computing briefly" -m llama3.1
+# Custom generation parameters
+python local_llm_cli.py chat \
+  --model ./models/mistral-7b-instruct-v0.2.Q4_K_M.gguf \
+  --temperature 0.8 \
+  --top-p 0.9 \
+  --max-tokens 1024 \
+  --system "You are a helpful coding assistant."
+
+# Use generation presets
+python local_llm_cli.py chat --preset coding  # Low temperature for code
+python local_llm_cli.py chat --preset creative  # High temperature for creativity
+python local_llm_cli.py chat --preset focused  # Very low temperature for facts
+
+# Custom history file
+python local_llm_cli.py chat --history ./my_project_chat.json
 ```
 
-### GPT4All Backend
-```bash
-# Interactive chat
-python local_llm_cli.py chat --backend gpt4all --model orca-mini-3b-gguf2-q4_0
+### Interactive Chat Commands
 
-# One-shot query
-python local_llm_cli.py ask "What is machine learning?" --backend gpt4all --model orca-mini-3b-gguf2-q4_0
-```
-
-### llama.cpp Backend
-```bash
-# Interactive chat
-python local_llm_cli.py chat --backend llamacpp --model ./models/orca-mini-3b-gguf2-q4_0.gguf --ctx 4096
-
-# One-shot query
-python local_llm_cli.py ask "Explain neural networks" --backend llamacpp --model ./models/orca-mini-3b-gguf2-q4_0.gguf
-```
-
-## Backend Details
-
-### 1. Ollama Backend (Default)
-- **Requirements**: Ollama server running locally
-- **Installation**: Automatic via `start.sh` or `brew install ollama`
-- **Models**: Uses Ollama's model registry (llama3.1, codellama, etc.)
-- **Features**: HTTP API communication, streaming responses
-- **Best for**: Easy setup, wide model selection, regular updates
-
-### 2. GPT4All Backend
-- **Requirements**: gpt4all Python package
-- **Models**: Downloads .gguf models automatically (orca-mini-3b, etc.)
-- **Features**: Local inference, no server required
-- **Best for**: Offline usage, privacy-focused applications
-
-### 3. llama.cpp Backend
-- **Requirements**: llama-cpp-python package
-- **Models**: Local .gguf model files
-- **Features**: Metal acceleration (macOS), configurable context window
-- **Best for**: Performance optimization, custom model configurations
-
-## Command Line Options
-
-### Global Options
-- `--backend, -b`: Choose backend (ollama, gpt4all, llamacpp)
-- `--model, -m`: Model name or path
-- `--temperature, -t`: Sampling temperature (0.0-2.0)
-- `--top-p`: Top-p sampling (0.0-1.0)
-- `--max-tokens, -T`: Maximum tokens to generate
-- `--ctx`: Context window size (llama.cpp, Ollama passthrough)
-- `--system`: Custom system prompt
-- `--history`: Custom history file path
-
-### Interactive Commands
-While in chat mode, use these commands:
+Once in chat mode, you can use these commands:
 - `:help` - Show available commands
-- `:clear` - Clear conversation history (keeps system prompt)
-- `:show` - Display last assistant response
-- `:save` - Save conversation to disk
-- `Ctrl+C` or `Ctrl+D` - Exit
+- `:clear` - Clear chat history (keeps system prompt)
+- `:show` - Show last assistant reply again
+- `:save` - Save history to disk immediately
+- `:preset <name>` - Apply generation preset (creative, balanced, focused, coding)
 
-## File Structure
+## ⚙️ Configuration
 
-```
-local_llm/
-├── local_llm_cli.py      # Main CLI application
-├── start.sh              # Automatic setup script
-├── requirements.txt      # Python dependencies
-├── README.md            # This file
-├── .venv/               # Virtual environment (created by start.sh)
-├── models/              # Downloaded model files
-│   └── orca-mini-3b-gguf2-q4_0.gguf
-├── .chat_history.json   # Interactive session history
-└── .chat_history_oneshot.json  # One-shot query history
-```
+The `config.json` file allows extensive customization:
 
-## Dependencies
-
-Core dependencies (automatically installed):
-- `typer[all]` - CLI framework with rich features
-- `rich` - Beautiful console output and formatting
-- `requests` - HTTP client for Ollama backend
-- `gpt4all` - GPT4All model inference
-- `llama-cpp-python` - llama.cpp Python bindings
-
-## Configuration
-
-The CLI uses a `config.json` file for default settings, making it easy to customize behavior without command-line arguments.
-
-### Configuration File (config.json)
-
-The configuration file supports:
-- **Default settings**: Backend, model, generation parameters
-- **Backend-specific configs**: Host URLs, model directories, default models
-- **Generation presets**: Pre-configured parameter sets for different use cases
-- **UI preferences**: Console output settings
-
-Example configuration structure:
+### Backend Configuration
 ```json
 {
   "default": {
     "backend": "ollama",
     "model": "llama3.1",
     "temperature": 0.7,
-    "top_p": 0.95,
-    "max_tokens": 512,
-    "system_prompt": "You are a concise, helpful assistant."
+    "system_prompt": "You are a helpful assistant."
   },
   "backends": {
     "ollama": {
@@ -181,123 +141,161 @@ Example configuration structure:
       "default_model": "llama3.1"
     },
     "gpt4all": {
-      "default_model": "orca-mini-3b-gguf2-q4_0",
+      "default_model": "mistral-7b-instruct-v0.2.Q4_K_M.gguf",
       "model_directory": "./models"
-    }
-  },
-  "generation": {
-    "presets": {
-      "creative": {"temperature": 1.2, "top_p": 0.9, "max_tokens": 1024},
-      "focused": {"temperature": 0.3, "top_p": 0.7, "max_tokens": 256},
-      "coding": {"temperature": 0.1, "top_p": 0.5, "max_tokens": 1024}
+    },
+    "llamacpp": {
+      "default_model": "./models/mistral-7b-instruct-v0.2.Q4_K_M.gguf",
+      "default_ctx": 4096,
+      "use_metal": true
     }
   }
 }
 ```
 
-### Using Generation Presets
+### Generation Presets
+```json
+{
+  "generation": {
+    "presets": {
+      "creative": {
+        "temperature": 1.2,
+        "top_p": 0.9,
+        "max_tokens": 1024
+      },
+      "coding": {
+        "temperature": 0.1,
+        "top_p": 0.5,
+        "max_tokens": 1024
+      }
+    }
+  }
+}
+```
 
-Apply presets via command line:
+## 🔧 Backends
+
+### Ollama
+- **Best for**: Easy setup, model management
+- **Requirements**: Ollama server running locally
+- **Models**: Download via `ollama pull <model>`
+- **Pros**: Automatic model management, good performance
+- **Cons**: Requires separate Ollama installation
+
+### GPT4All
+- **Best for**: Cross-platform compatibility
+- **Requirements**: GGUF model files
+- **Models**: Download manually or via GPT4All
+- **Pros**: No additional services needed
+- **Cons**: Limited context window management
+
+### llama.cpp (llamacpp)
+- **Best for**: Maximum performance, Apple Silicon
+- **Requirements**: GGUF model files
+- **Models**: Download from Hugging Face
+- **Pros**: Metal acceleration, best performance on Mac
+- **Cons**: Manual model management
+
+## 📊 Model Recommendations
+
+| Model | Size | Best For | Backend |
+|-------|------|----------|---------|
+| **Mistral-7B-Instruct-v0.2** | 4-8GB | General chat, balanced performance | All |
+| **Llama-3.1-8B** | 5-9GB | Latest capabilities, instruction following | Ollama |
+| **Code Llama 7B** | 4-8GB | Programming, code generation | GPT4All, llamacpp |
+| **Zephyr-7B-β** | 4-8GB | Complex reasoning, detailed responses | GPT4All, llamacpp |
+
+See [model_guide.md](model_guide.md) for detailed model information and download commands.
+
+## 🎨 Generation Presets
+
+| Preset | Temperature | Use Case |
+|--------|-------------|----------|
+| **coding** | 0.1 | Code generation, precise answers |
+| **focused** | 0.3 | Factual responses, research |
+| **balanced** | 0.7 | General conversation |
+| **creative** | 1.2 | Creative writing, brainstorming |
+
+## 📁 File Structure
+
+```
+local_llm/
+├── local_llm_cli.py      # Main CLI application
+├── config.json           # Configuration file
+├── requirements.txt      # Python dependencies
+├── model_guide.md        # Model download guide
+├── start.sh             # Quick start script
+├── models/              # Model storage directory
+├── .chat_history.json   # Default chat history
+└── README.md           # This file
+```
+
+## 🚀 Quick Start Script
+
+Use the provided start script for easy launching:
+
 ```bash
-# Use creative preset for more varied responses
-python local_llm_cli.py chat --preset creative
-
-# Use focused preset for precise answers
-python local_llm_cli.py ask "What is Python?" --preset focused
-
-# Use coding preset for programming tasks
-python local_llm_cli.py chat --preset coding --system "You are a coding assistant"
+chmod +x start.sh
+./start.sh
 ```
 
-Or during interactive chat:
-```
-You: :preset creative
-Applied preset 'creative': temp=1.2, top_p=0.9, max_tokens=1024
-```
-
-### Environment Variables
-- `OLLAMA_HOST` - Custom Ollama server URL (default: http://localhost:11434)
-
-### Model Storage
-- **Ollama**: Models managed by Ollama service
-- **GPT4All**: Models downloaded to `~/.cache/gpt4all/`
-- **llama.cpp**: Models stored in `./models/` directory
-
-## Advanced Usage
-
-### Custom System Prompts
-```bash
-python local_llm_cli.py chat --system "You are a helpful coding assistant" -m llama3.1
-```
-
-### Custom History Files
-```bash
-python local_llm_cli.py chat --history ./project_chat.json -m llama3.1
-```
-
-### Performance Tuning
-```bash
-# High creativity
-python local_llm_cli.py chat -t 1.2 --top-p 0.9 -m llama3.1
-
-# Focused responses
-python local_llm_cli.py chat -t 0.3 --top-p 0.7 -m llama3.1
-
-# Large context window (llama.cpp)
-python local_llm_cli.py chat --backend llamacpp --ctx 8192 --model ./models/model.gguf
-```
-
-## Troubleshooting
+## 🔍 Troubleshooting
 
 ### Common Issues
 
-1. **"ModuleNotFoundError: No module named 'typer'"**
-   - Solution: Run `./start.sh` or activate virtual environment with `source .venv/bin/activate`
+**"Model not found"**
+- Ensure the model file exists in the specified path
+- Check file permissions
+- Verify the model format (should be .gguf for GPT4All/llamacpp)
 
-2. **Ollama connection refused**
-   - Solution: Start Ollama service with `ollama serve` or restart with `brew services restart ollama`
+**"Backend not available"**
+- For Ollama: Ensure Ollama service is running (`ollama serve`)
+- For GPT4All: Check if gpt4all package is installed
+- For llamacpp: Verify llama-cpp-python installation
 
-3. **GPT4All model not found**
-   - Solution: The script automatically downloads models, but ensure you have sufficient disk space
+**"Out of memory"**
+- Try a smaller quantization (Q4_K_M instead of Q8_0)
+- Reduce context window with `--ctx` parameter
+- Close other memory-intensive applications
 
-4. **llama.cpp slow performance**
-   - Solution: Ensure Metal acceleration is working (macOS) or consider GPU acceleration options
+**Slow performance**
+- Use Q4_K_M quantization for better speed
+- Enable Metal acceleration on macOS (llamacpp backend)
+- Reduce max_tokens for faster responses
 
 ### Performance Tips
 
-- **macOS**: llama.cpp automatically uses Metal acceleration
-- **Memory**: Larger models require more RAM (3B models ~4GB, 7B models ~8GB)
-- **Context**: Larger context windows use more memory but provide better conversation continuity
+1. **For Apple Silicon Macs**: Use llamacpp backend with Metal acceleration
+2. **For NVIDIA GPUs**: Use llamacpp with CUDA support
+3. **For limited RAM**: Use Q4_K_M quantizations and smaller context windows
+4. **For best quality**: Use Q8_0 quantizations with larger context windows
 
-## Development
-
-### Adding New Backends
-1. Create a new backend class inheriting from `Backend`
-2. Implement the `stream()` method
-3. Add backend selection logic in `pick_backend()`
-4. Update CLI help text and documentation
-
-### Extending Features
-- The codebase uses a modular design with clear separation between backends
-- Rich console library provides extensive formatting options
-- Typer framework enables easy CLI extension
-
-## License
-
-This project is open source. Feel free to modify and distribute according to your needs.
-
-## Contributing
+## 🤝 Contributing
 
 1. Fork the repository
-2. Create a feature branch
-3. Make your changes
-4. Test with all three backends
-5. Submit a pull request
+2. Create a feature branch (`git checkout -b feature/amazing-feature`)
+3. Commit your changes (`git commit -m 'Add amazing feature'`)
+4. Push to the branch (`git push origin feature/amazing-feature`)
+5. Open a Pull Request
 
-## Support
+## 📄 License
 
-For issues and questions:
-1. Check the troubleshooting section
-2. Review backend-specific documentation
-3. Test with different models and parameters
-4. Check system requirements and dependencies
+This project is licensed under the MIT License - see the LICENSE file for details.
+
+## 🙏 Acknowledgments
+
+- [Ollama](https://ollama.ai) for the excellent local LLM server
+- [GPT4All](https://gpt4all.io) for the cross-platform LLM runtime
+- [llama.cpp](https://github.com/ggerganov/llama.cpp) for the high-performance inference engine
+- [Typer](https://typer.tiangolo.com) for the beautiful CLI framework
+- [Rich](https://rich.readthedocs.io) for the rich terminal output
+
+## 📞 Support
+
+- 📖 Check [model_guide.md](model_guide.md) for model-specific help
+- 🐛 Report issues on [GitHub Issues](https://github.com/satishjaiswal/local_llm/issues)
+- 💬 Join discussions on [GitHub Discussions](https://github.com/satishjaiswal/local_llm/discussions)
+
+---
+
+**Happy chatting with your local LLMs! 🤖✨**

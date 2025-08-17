@@ -4,13 +4,14 @@ set -euo pipefail
 # -----------------------------
 # Defaults (override via flags)
 # -----------------------------
-BACKEND="ollama"                 # ollama | gpt4all | llamacpp
-MODEL=""                         # Will be set based on backend if not provided
+BACKEND=""                       # ollama | gpt4all | llamacpp (empty = interactive selection)
+MODEL=""                         # Will be set based on backend if not provided (empty = interactive selection)
 MODE="chat"                      # chat | ask
 PROMPT=""                        # used when MODE=ask
 CTX="4096"                       # context for llamacpp and (pass-through) ollama
 VENV_DIR=".venv"
 HISTORY_FILE=".chat_history.json"
+INTERACTIVE="true"               # true | false (enable interactive menus when backend/model not specified)
 
 # URLs to download .gguf (required for gpt4all/llamacpp if MODEL path not present)
 GPT4ALL_URL=""                   # e.g., https://gpt4all.io/models/gguf/YourModel.gguf
@@ -38,9 +39,16 @@ Usage:
              [--ctx 4096] [--venv .venv]
              [--gpt4all-url <url>] [--llamacpp-url <url>]
              [--history .chat_history.json]
+             [--interactive|--no-interactive]
 
 Examples:
-  # Ollama (default), pull and chat with llama3.1
+  # Interactive mode (default) - shows model selection and generation menus
+  ./start.sh
+
+  # Interactive mode with specific backend
+  ./start.sh --backend llamacpp
+
+  # Traditional mode - specify everything explicitly
   ./start.sh --backend ollama --model llama3.1 --mode chat
 
   # Ask one-shot with Ollama
@@ -53,6 +61,9 @@ Examples:
   # llama.cpp: download a .gguf (first run) then chat
   ./start.sh --backend llamacpp --model models/Llama-3.1-8B-Instruct.Q4_K_M.gguf \
              --llamacpp-url https://example.com/Llama-3.1-8B-Instruct.Q4_K_M.gguf
+
+  # Disable interactive menus
+  ./start.sh --no-interactive --backend ollama --model llama3.1
 EOF
   exit 0
 }
@@ -71,6 +82,8 @@ while [[ $# -gt 0 ]]; do
     --gpt4all-url) GPT4ALL_URL="${2:-}"; shift 2 ;;
     --llamacpp-url) LLAMACPP_URL="${2:-}"; shift 2 ;;
     --history) HISTORY_FILE="${2:-}"; shift 2 ;;
+    --interactive) INTERACTIVE="true"; shift ;;
+    --no-interactive) INTERACTIVE="false"; shift ;;
     -h|--help) usage ;;
     *) err "Unknown arg: $1 (use --help)" ;;
   esac
@@ -128,23 +141,31 @@ else
   log "No requirements.txt found, installing core packages…"
   "$VENV_PY" -m pip install 'typer[all]' rich requests
   
-  case "${BACKEND}" in
-    ollama)
-      log "Backend: ollama → no extra Python deps needed."
-      ;;
-    gpt4all)
-      log "Backend: gpt4all → installing package…"
-      "$VENV_PY" -m pip install gpt4all
-      ;;
-    llamacpp|llama.cpp)
-      log "Backend: llama.cpp → installing package…"
-      "$VENV_PY" -m pip install llama-cpp-python
-      BACKEND="llamacpp"
-      ;;
-    *)
-      err "Unsupported backend: ${BACKEND}"
-      ;;
-  esac
+  # In interactive mode, install all backend packages to support any selection
+  if [[ "${INTERACTIVE}" == "true" && -z "${BACKEND}" ]]; then
+    log "Interactive mode: installing all backend packages…"
+    "$VENV_PY" -m pip install gpt4all llama-cpp-python
+  else
+    case "${BACKEND}" in
+      ollama)
+        log "Backend: ollama → no extra Python deps needed."
+        ;;
+      gpt4all)
+        log "Backend: gpt4all → installing package…"
+        "$VENV_PY" -m pip install gpt4all
+        ;;
+      llamacpp|llama.cpp)
+        log "Backend: llama.cpp → installing package…"
+        "$VENV_PY" -m pip install llama-cpp-python
+        BACKEND="llamacpp"
+        ;;
+      *)
+        if [[ -n "${BACKEND}" ]]; then
+          err "Unsupported backend: ${BACKEND}"
+        fi
+        ;;
+    esac
+  fi
 fi
 
 # -----------------------------
@@ -209,34 +230,66 @@ download_if_missing() {
   fi
 }
 
-case "${BACKEND}" in
-  ollama)
-    ensure_ollama
-    log "Pulling Ollama model: ${MODEL}"
-    ollama pull "${MODEL}"
-    ;;
-  gpt4all)
-    # GPT4All handles model downloading automatically from their registry
-    log "GPT4All will auto-download model: ${MODEL}"
-    ;;
-  llamacpp)
-    if [[ ! -f "${MODEL}" ]]; then
-      [[ -n "${LLAMACPP_URL}" ]] || err "MODEL '${MODEL}' not found. Provide --llamacpp-url to download."
-      download_if_missing "${MODEL}" "${LLAMACPP_URL}"
-    fi
-    ;;
-esac
+# Skip backend-specific setup in interactive mode when backend is not specified
+if [[ "${INTERACTIVE}" == "true" && -z "${BACKEND}" ]]; then
+  log "Interactive mode: skipping backend-specific setup (will be handled by CLI)…"
+else
+  case "${BACKEND}" in
+    ollama)
+      ensure_ollama
+      log "Pulling Ollama model: ${MODEL}"
+      ollama pull "${MODEL}"
+      ;;
+    gpt4all)
+      # GPT4All handles model downloading automatically from their registry
+      log "GPT4All will auto-download model: ${MODEL}"
+      ;;
+    llamacpp)
+      if [[ ! -f "${MODEL}" ]]; then
+        [[ -n "${LLAMACPP_URL}" ]] || err "MODEL '${MODEL}' not found. Provide --llamacpp-url to download."
+        download_if_missing "${MODEL}" "${LLAMACPP_URL}"
+      fi
+      ;;
+    *)
+      if [[ -n "${BACKEND}" ]]; then
+        err "Unsupported backend: ${BACKEND}"
+      fi
+      ;;
+  esac
+fi
 
 # -----------------------------
 # Run the app
 # -----------------------------
-log "Launching local_llm_cli.py (${BACKEND})…"
+if [[ "${INTERACTIVE}" == "true" && -z "${BACKEND}" ]]; then
+  log "Launching local_llm_cli.py in interactive mode…"
+else
+  log "Launching local_llm_cli.py (${BACKEND})…"
+fi
 
-RUN_BASE=( "$VENV_PY" local_llm_cli.py "--backend" "$BACKEND" "--model" "$MODEL" "--ctx" "$CTX" "--history" "$HISTORY_FILE" )
+# Build command arguments based on interactive mode and specified parameters
+CLI_ARGS=()
+CLI_ARGS+=("--ctx" "$CTX")
+CLI_ARGS+=("--history" "$HISTORY_FILE")
+
+# Add interactive flag
+if [[ "${INTERACTIVE}" == "true" ]]; then
+  CLI_ARGS+=("--interactive")
+else
+  CLI_ARGS+=("--no-interactive")
+fi
+
+# Add backend and model if specified (for non-interactive or partial interactive mode)
+if [[ -n "${BACKEND}" ]]; then
+  CLI_ARGS+=("--backend" "$BACKEND")
+fi
+if [[ -n "${MODEL}" ]]; then
+  CLI_ARGS+=("--model" "$MODEL")
+fi
 
 if [[ "${MODE}" == "ask" ]]; then
   [[ -n "${PROMPT}" ]] || err "--mode ask requires --prompt"
-  exec "$VENV_PY" local_llm_cli.py ask "${PROMPT}" --backend "$BACKEND" --model "$MODEL" --ctx "$CTX" --history "$HISTORY_FILE"
+  exec "$VENV_PY" local_llm_cli.py ask "${PROMPT}" "${CLI_ARGS[@]}"
 else
-  exec "$VENV_PY" local_llm_cli.py chat --backend "$BACKEND" --model "$MODEL" --ctx "$CTX" --history "$HISTORY_FILE"
+  exec "$VENV_PY" local_llm_cli.py chat "${CLI_ARGS[@]}"
 fi
