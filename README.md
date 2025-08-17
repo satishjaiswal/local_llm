@@ -224,19 +224,56 @@ local_llm/
 ├── config.json           # Configuration file
 ├── requirements.txt      # Python dependencies
 ├── model_guide.md        # Model download guide
-├── start.sh             # Quick start script
+├── start.sh             # Quick start script (Linux/macOS)
+├── start.ps1            # Quick start script (Windows PowerShell)
 ├── models/              # Model storage directory
 ├── .chat_history.json   # Default chat history
 └── README.md           # This file
 ```
 
-## 🚀 Quick Start Script
+## 🚀 Quick Start Scripts
 
-Use the provided start script for easy launching:
+Use the provided start scripts for easy launching:
 
+### Linux/macOS (Bash)
 ```bash
 chmod +x start.sh
 ./start.sh
+```
+
+### Windows (PowerShell)
+```powershell
+# Run in PowerShell (may need to enable script execution)
+Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
+.\start.ps1
+```
+
+### Script Features
+Both startup scripts provide:
+- **Automatic Environment Setup**: Creates Python virtual environment and installs dependencies
+- **Backend Installation**: Automatically installs Ollama, GPT4All, or llama.cpp packages as needed
+- **Model Management**: Downloads models automatically when URLs are provided
+- **Interactive Mode**: Shows model selection menus when no backend/model specified
+- **Flexible Configuration**: Supports all CLI parameters and options
+
+### Script Examples
+
+```bash
+# Interactive mode (shows menus)
+./start.sh                                    # Linux/macOS
+.\start.ps1                                   # Windows
+
+# Specific backend and model
+./start.sh --backend ollama --model llama3.1  # Linux/macOS
+.\start.ps1 -Backend ollama -Model llama3.1   # Windows
+
+# One-shot question
+./start.sh --backend ollama --model llama3.1 --mode ask --prompt "Explain quantum computing"  # Linux/macOS
+.\start.ps1 -Backend ollama -Model llama3.1 -Mode ask -Prompt "Explain quantum computing"     # Windows
+
+# Download and use llama.cpp model
+./start.sh --backend llamacpp --model models/mistral-7b.gguf --llamacpp-url "https://example.com/model.gguf"  # Linux/macOS
+.\start.ps1 -Backend llamacpp -Model "models\mistral-7b.gguf" -LlamacppUrl "https://example.com/model.gguf"  # Windows
 ```
 
 ## 🔍 Troubleshooting
