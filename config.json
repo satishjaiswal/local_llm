@@ -1,0 +1,80 @@
+{
+  "default": {
+    "backend": "ollama",
+    "model": "llama3.1",
+    "temperature": 0.7,
+    "top_p": 0.95,
+    "max_tokens": 512,
+    "ctx": 4096,
+    "system_prompt": "You are a concise, helpful assistant.",
+    "history_file": ".chat_history.json",
+    "oneshot_history_file": ".chat_history_oneshot.json"
+  },
+  "backends": {
+    "ollama": {
+      "host": "http://localhost:11434",
+      "default_model": "llama3.1",
+      "models": [
+        "llama3.1",
+        "llama3.1:8b",
+        "llama3.1:70b",
+        "codellama",
+        "mistral",
+        "phi3"
+      ]
+    },
+    "gpt4all": {
+      "default_model": "orca-mini-3b-gguf2-q4_0",
+      "models": [
+        "orca-mini-3b-gguf2-q4_0",
+        "mistral-7b-openorca.gguf2.Q4_0",
+        "gpt4all-falcon-newtoken-q4_0",
+        "wizardlm-13b-v1.2.q4_0"
+      ],
+      "model_directory": "./models"
+    },
+    "llamacpp": {
+      "default_model": "./models/orca-mini-3b-gguf2-q4_0.gguf",
+      "model_directory": "./models",
+      "default_ctx": 4096,
+      "use_metal": true,
+      "use_gpu": true
+    }
+  },
+  "generation": {
+    "presets": {
+      "creative": {
+        "temperature": 1.2,
+        "top_p": 0.9,
+        "max_tokens": 1024
+      },
+      "balanced": {
+        "temperature": 0.7,
+        "top_p": 0.95,
+        "max_tokens": 512
+      },
+      "focused": {
+        "temperature": 0.3,
+        "top_p": 0.7,
+        "max_tokens": 256
+      },
+      "coding": {
+        "temperature": 0.1,
+        "top_p": 0.5,
+        "max_tokens": 1024
+      }
+    }
+  },
+  "ui": {
+    "show_welcome": true,
+    "show_thinking_spinner": true,
+    "show_performance_stats": false,
+    "color_scheme": "default",
+    "stream_delay": 0.001
+  },
+  "logging": {
+    "enabled": false,
+    "level": "INFO",
+    "file": "local_llm.log"
+  }
+}

@@ -1,0 +1,5 @@
+typer[all]
+rich
+requests
+gpt4all
+llama-cpp-python
